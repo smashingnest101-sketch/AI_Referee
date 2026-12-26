@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0b1220">
+<title>AI Referee</title>
+<style>
+:root{
+  --bg:#0b1220; --card:#131c2e; --line:#22304a; --txt:#e8eefc; --dim:#8fa3c4;
+  --acc:#22d3a6; --warn:#f5b942; --bad:#f2545b; --blue:#4b8bff;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+  font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overscroll-behavior:none}
+#app{display:flex;flex-direction:column;height:100%;max-width:560px;margin:0 auto}
+header#top{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--card);
+  border-bottom:1px solid var(--line);padding-top:calc(8px + env(safe-area-inset-top))}
+#clk{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700;letter-spacing:.5px}
+#half{font-size:11px;color:var(--dim);display:block}
+.score{margin-left:auto;font-size:20px;font-weight:700;display:flex;gap:6px;align-items:center}
+.pill{font-size:11px;padding:3px 8px;border-radius:999px;background:#1b2740;color:var(--dim);white-space:nowrap}
+.pill.on{background:#0f3b32;color:var(--acc)}
+.pill.err{background:#3b1417;color:var(--bad)}
+#views{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.view{display:none;padding:10px 12px 20px}
+.view.active{display:block}
+#stage{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:16/9}
+#cam{width:100%;height:100%;object-fit:cover;display:block;background:#000}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#stage.cal #ov{pointer-events:auto}
+#hint{position:absolute;left:8px;top:8px;right:8px;font-size:12px;color:#fff;background:rgba(4,10,20,.62);
+  padding:6px 9px;border-radius:9px;display:none;backdrop-filter:blur(3px)}
+#hint.show{display:block}
+#ticker{position:absolute;left:8px;right:8px;bottom:8px;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.tk{background:rgba(4,10,20,.72);padding:6px 9px;border-radius:9px;font-size:12.5px;border-left:3px solid var(--acc)}
+.tk.old{opacity:.55}
+#calpts{position:absolute;inset:0;pointer-events:none}
+.pt{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid var(--acc);border-radius:50%;
+  background:rgba(34,211,166,.25)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.tight{gap:6px}
+button{font:inherit;color:var(--txt);background:#1b2740;border:1px solid var(--line);border-radius:11px;
+  padding:9px 12px;cursor:pointer;min-height:40px}
+button:active{transform:scale(.98)}
+button.primary{background:var(--acc);color:#04231b;border-color:transparent;font-weight:700}
+button.ghost{background:transparent}
+button.wide{flex:1}
+button.sm{padding:6px 10px;min-height:34px;font-size:13px}
+button.danger{background:#3b1417;border-color:#5c1f24;color:#ffb3b8}
+input,select{font:inherit;color:var(--txt);background:#0e1727;border:1px solid var(--line);border-radius:10px;padding:9px 10px;width:100%}
+label.f{display:block;font-size:11px;color:var(--dim);margin:10px 0 4px}
+h3{margin:16px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.muted{color:var(--dim);font-size:12.5px}
+.evrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.ev{background:#1b2740;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:13px;min-height:38px}
+.ev.goal{background:#0f3b32;border-color:#1c6b58}
+.ev.card{background:#3b2c10;border-color:#6b5018}
+.ev.bad{background:#33161a;border-color:#5c1f24}
+.ev.team{background:#141d33;color:var(--dim)}
+#tabs{display:flex;border-top:1px solid var(--line);background:var(--card);padding-bottom:env(safe-area-inset-bottom)}
+#tabs button{flex:1;background:none;border:0;border-radius:0;padding:10px 4px;font-size:11.5px;color:var(--dim);min-height:52px}
+#tabs button.on{color:var(--acc);box-shadow:inset 0 2px 0 var(--acc)}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
+  border-radius:18px 18px 0 0;padding:12px 14px 22px;max-height:78vh;overflow-y:auto;z-index:50;
+  box-shadow:0 -14px 40px rgba(0,0,0,.55);transform:translateY(110%);transition:transform .18s ease}
+.sheet.show{transform:translateY(0)}
+.sheet h4{margin:0 0 10px;font-size:15px}
+.pbtn{display:flex;width:100%;justify-content:space-between;align-items:center;margin-bottom:6px;text-align:left}
+.pbtn .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:7px}
+.pbtn .pos{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+.rate{font-variant-numeric:tabular-nums;font-weight:700;font-size:16px}
+.rg{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.rg:last-child{border-bottom:0}
+.award{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.award:last-child{border-bottom:0}
+.award b{display:block}
+.tag{font-size:10.5px;color:var(--dim)}
+#err{display:none;background:#3b1417;border:1px solid #5c1f24;color:#ffc9cc;padding:9px 11px;border-radius:10px;
+  font-size:12.5px;margin-bottom:10px;word-break:break-word}
+#err.show{display:block}
+#foot{font-size:10.5px;color:#5b6c88;text-align:center;padding:14px 0 4px}
+.stat{display:flex;justify-content:space-between;padding:5px 0;font-size:13px;border-bottom:1px solid var(--line)}
+.stat:last-child{border-bottom:0}
+.chk{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:8px 0}
+.chk input{width:18px;height:18px;flex:0 0 auto}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div><span id="clk">00:00</span><span id="half">1st half</span></div>
+    <div class="score"><span id="sA">0</span><span style="color:#5b6c88">:</span><span id="sB">0</span></div>
+    <div id="status" class="pill">idle</div>
+  </header>
+
+  <div id="views">
+    <!-- ================= LIVE ================= -->
+    <section id="v-live" class="view active">
+      <div id="stage">
+        <video id="cam" playsinline muted autoplay></video>
+        <canvas id="ov"></canvas>
+        <div id="calpts"></div>
+        <div id="hint"></div>
+        <div id="ticker"></div>
+      </div>
+
+      <div class="row" style="margin-top:10px">
+        <button id="btnCam" class="wide">Start camera</button>
+        <button id="btnClock" class="wide">Start clock</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnHalf" class="sm">Next half</button>
+        <button id="btnAI" class="sm">AI vision: off</button>
+        <button id="btnCal" class="sm">Calibrate pitch</button>
+        <button id="btnVoice" class="sm">Voice: on</button>
+        <button id="btnFW" class="sm">Foul watch: on</button>
+      </div>
+
+      <h3>Log an event</h3>
+      <div class="card">
+        <div class="evrow" id="evrow"></div>
+        <div class="muted" style="margin-top:8px">Tap an event, then pick the player. The AI referee speaks it and adds it to the rating model.</div>
+      </div>
+
+      <h3>What the vision sees</h3>
+      <div class="card" id="vision">
+        <div class="stat"><span>People detected</span><b id="vPeople">–</b></div>
+        <div class="stat"><span>Ball confidence</span><b id="vBall">–</b></div>
+        <div class="stat"><span>Ball on pitch (mapped)</span><b id="vPos">–</b></div>
+        <div class="stat"><span>Frames per second</span><b id="vFps">–</b></div>
+        <div class="stat"><span>Out-of-play calls</span><b id="vOut">0</b></div>
+        <div class="stat"><span>Foul watch</span><b id="vFW">off</b></div>
+        <div class="stat"><span>Foul alerts raised</span><b id="vAlerts">0</b></div>
+        <div class="muted" style="margin-top:8px">The vision model detects people and the ball. Foul watch is a heuristic: a player on the ground with another player or the ball beside them. It is a prompt to look — slides, dives and keepers going to ground raise it too. The whistle and the cards stay your call.</div>
+      </div>
+    </section>
+
+    <!-- ================= SQUAD ================= -->
+    <section id="v-squad" class="view">
+      <div class="card">
+        <div class="row"><input id="tA" placeholder="Team A name" style="flex:1;min-width:130px"><input id="tB" placeholder="Team B name" style="flex:1;min-width:130px"></div>
+      </div>
+      <h3>Add a player</h3>
+      <div class="card">
+        <div class="row">
+          <input id="pName" placeholder="Player name" style="flex:2;min-width:140px">
+          <input id="pNum" placeholder="No." inputmode="numeric" style="flex:0 0 70px;width:70px">
+        </div>
+        <div class="row" style="margin-top:8px">
+          <select id="pTeam" style="flex:1"><option value="0">Team A</option><option value="1">Team B</option></select>
+          <select id="pPos" style="flex:1">
+            <option>GK</option><option>CB</option><option>LB</option><option>RB</option>
+            <option>DM</option><option>CM</option><option>AM</option><option>LW</option>
+            <option>RW</option><option>ST</option>
+          </select>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="primary wide" id="btnAddP">Add player</button>
+          <button class="sm" id="btnDemo">Demo squad</button>
+        </div>
+      </div>
+      <h3>Squads</h3>
+      <div id="squadList"></div>
+    </section>
+
+    <!-- ================= REPORT ================= -->
+    <section id="v-report" class="view">
+      <div class="card" id="awards"></div>
+      <h3>Player ratings</h3>
+      <div class="card" id="ratings"></div>
+      <div class="row">
+        <button class="wide" id="btnCopy">Copy report</button>
+        <button class="wide" id="btnJson">Download JSON</button>
+      </div>
+      <h3>Match log</h3>
+      <div class="card" id="logList"></div>
+    </section>
+
+    <!-- ================= SETUP ================= -->
+    <section id="v-setup" class="view">
+      <div id="err"></div>
+      <div class="card">
+        <div class="chk"><input type="checkbox" id="setVoice" checked><label for="setVoice">Speak every call out loud (device text-to-speech, free)</label></div>
+        <div class="chk"><input type="checkbox" id="setListen"><label for="setListen">Listen for voice commands (“foul”, “goal”, “yellow”, “pause”)</label></div>
+        <div class="chk"><input type="checkbox" id="setAI"><label for="setAI">Run on-device vision (people + ball, downloads ~6 MB once)</label></div>
+        <div class="chk"><input type="checkbox" id="setFW"><label for="setFW">Foul watch: speak “possible foul” when a player goes down next to another player or the ball</label></div>
+        <div class="chk"><input type="checkbox" id="setLLM"><label for="setLLM">Use Gemini free tier for richer commentary and the match report</label></div>
+        <label class="f">Gemini API key (optional, stored only on this phone)</label>
+        <input id="setKey" type="password" placeholder="AIza…" autocomplete="off">
+        <label class="f">Model name (free tier — change it if Google returns a 404)</label>
+        <input id="setModel" placeholder="gemini-3.8-flash">
+        <div class="row" style="margin-top:10px"><button class="sm" id="btnTestLLM">Test connection</button></div>
+      </div>
+
+      <div class="card">
+        <div class="muted"><b>Camera needs HTTPS.</b> Opening this file from the phone’s Downloads folder blocks the camera. Host the file on a free static host (GitHub Pages, Cloudflare Pages, Netlify Drop) and open that link on the phone.</div>
+      </div>
+
+      <div class="card">
+        <div class="muted"><b>How to calibrate:</b> mount the phone on a tripod, start the camera, tap Calibrate, then tap the four corners of the pitch in order: near-left, near-right, far-right, far-left. Do not move the phone after that — if you do, calibrate again.</div>
+      </div>
+
+      <div class="card">
+        <div class="muted"><b>What this is:</b> an assistant referee. It keeps the clock, logs your calls, speaks them, tracks the ball in and out of play, and rates players from the events you log. It is not VAR.</div>
+      </div>
+
+      <div class="row" style="margin-top:8px"><button class="danger sm" id="btnReset">Reset match</button></div>
+      <div id="foot">AI Referee <span id="ver"></span> · works offline except the vision model download</div>
+    </section>
+  </div>
+
+  <nav id="tabs">
+    <button data-v="live" class="on">Live</button>
+    <button data-v="squad">Squad</button>
+    <button data-v="report">Report</button>
+    <button data-v="setup">Setup</button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet"><h4 id="sheetTitle"></h4><div id="sheetBody"></div>
+  <button class="ghost sm" id="sheetClose" style="width:100%;margin-top:6px">Cancel</button></div>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ *
+ *  AI REFEREE  —  single file, no build, no paid tools.
+ *  Vision: TensorFlow.js + COCO-SSD (runs on the phone, free, MIT)
+ *  Speech: browser SpeechSynthesis (free) + SpeechRecognition (free)
+ *  Pitch geometry: 4-point homography -> ball in/out of play
+ *  Ratings: transparent event-points model (see PTS table below)
+ * ------------------------------------------------------------------ */
+
+var VER = "v1.1 · 2026-12-26";
+var STORE = "aiReferee.v1";
+
+/* ---------------------------- state ------------------------------ */
+var S = {
+  teams: [{name: "Team A"}, {name: "Team B"}],
+  players: [],
+  events: [],
+  clock: {sec: 0, running: false, half: 1, finished: false},
+  cal: null,
+  settings: {voice: true, listen: false, ai: false, llm: false, foulWatch: true, key: "", model: "gemini-3.8-flash"}
+};
+
+function load() {
+  try {
+    var raw = localStorage.getItem(STORE);
+    if (!raw) return;
+    var d = JSON.parse(raw);
+    if (d && typeof d === "object") {
+      S.teams = d.teams || S.teams;
+      S.players = d.players || [];
+      S.events = d.events || [];
+      S.clock = d.clock || S.clock;
+      S.cal = d.cal || null;
+      S.settings = Object.assign(S.settings, d.settings || {});
+      S.clock.running = false;
+    }
+  } catch (e) { /* corrupt storage: start clean */ }
+}
+function save() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify({
+      teams: S.teams, players: S.players, events: S.events,
+      clock: S.clock, cal: S.cal, settings: S.settings
+    }));
+  } catch (e) {}
+}
+
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+    return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c];
+  });
+};
+
+/* --------------------------- scoring ----------------------------- */
+var POS_GROUP = {GK: "GK", CB: "DF", LB: "DF", RB: "DF", DM: "MF", CM: "MF", AM: "MF", LW: "FW", RW: "FW", ST: "FW"};
+var GOAL_PTS = {GK: 1.5, DF: 1.4, MF: 1.1, FW: 1.0};
+var PTS = {
+  assist: 0.8, shotOn: 0.2, shotOff: -0.05, save: 0.25, foul: -0.25, foulWon: 0.1,
+  yellow: -0.3, red: -1.0, error: -0.8, ownGoal: -1.5, keyPass: 0.2,
+  tackle: 0.12, interception: 0.1, conceded: -0.2
+};
+var EVENTS = [
+  {type: "goal", label: "Goal", cls: "goal", say: function (p) { return "Goal. " + p.name + "."; }},
+  {type: "assist", label: "Assist", cls: "", say: function (p) { return "Assist, " + p.name + "."; }},
+  {type: "shotOn", label: "Shot on target", cls: "", say: function (p) { return "Shot on target, " + p.name + "."; }},
+  {type: "shotOff", label: "Shot off target", cls: "", say: function (p) { return "Shot off target, " + p.name + "."; }},
+  {type: "save", label: "Save", cls: "", say: function (p) { return "Save by " + p.name + "."; }},
+  {type: "foul", label: "Foul", cls: "bad", say: function (p) { return "Foul. " + p.name + ". Free kick."; }},
+  {type: "foulWon", label: "Foul won", cls: "", say: function (p) { return "Foul on " + p.name + ". Free kick."; }},
+  {type: "yellow", label: "Yellow card", cls: "card", say: function (p) { return "Yellow card, " + p.name + "."; }},
+  {type: "red", label: "Red card", cls: "card", say: function (p) { return "Red card, " + p.name + ". Off."; }},
+  {type: "keyPass", label: "Key pass", cls: "", say: function (p) { return "Key pass by " + p.name + "."; }},
+  {type: "tackle", label: "Tackle won", cls: "", say: function (p) { return "Tackle won by " + p.name + "."; }},
+  {type: "error", label: "Error → goal", cls: "bad", say: function (p) { return "Error by " + p.name + ". Goal."; }},
+  {type: "ownGoal", label: "Own goal", cls: "bad", say: function (p) { return "Own goal, " + p.name + "."; }},
+  {type: "conceded", label: "Goal conceded", cls: "", say: function (p) { return "Goal conceded, " + p.name + "."; }},
+  {type: "corner", label: "Corner", cls: "team", team: true},
+  {type: "throwIn", label: "Throw-in", cls: "team", team: true},
+  {type: "offside", label: "Offside", cls: "team", team: true},
+  {type: "foulAlert", label: "Possible foul (AI alert)", cls: "bad", hidden: true},
+  {type: "downAlert", label: "Player down (AI alert)", cls: "bad", hidden: true}
+];
+function evDef(type) { for (var i = 0; i < EVENTS.length; i++) if (EVENTS[i].type === type) return EVENTS[i]; return null; }
+
+function matchMinutes() { return Math.min(90, Math.floor(S.clock.sec / 60)); }
+function playerPoints(p) {
+  var g = POS_GROUP[p.pos] || "MF", pts = 0;
+  for (var i = 0; i < S.events.length; i++) {
+    var e = S.events[i];
+    if (e.pid !== p.id) continue;
+    if (e.type === "goal") pts += GOAL_PTS[g];
+    else if (PTS[e.type] !== undefined) pts += PTS[e.type];
+  }
+  return Math.round(pts * 100) / 100;
+}
+function playerRating(p) {
+  return Math.max(3, Math.min(10, Math.round((6 + playerPoints(p)) * 10) / 10));
+}
+function sortedPlayers(team) {
+  var arr = S.players.filter(function (p) { return team === undefined || p.team === team; });
+  arr.sort(function (a, b) {
+    return playerRating(b) - playerRating(a) || playerPoints(b) - playerPoints(a) ||
+      (a.team === b.team ? 0 : a.team - b.team);
+  });
+  return arr;
+}
+function bestWhere(fn) {
+  var arr = sortedPlayers().filter(fn);
+  return arr.length ? arr[0] : null;
+}
+function goalsFor(team) {
+  var n = 0;
+  for (var i = 0; i < S.events.length; i++) {
+    var e = S.events[i];
+    if (e.type !== "goal" && e.type !== "ownGoal") continue;
+    var p = S.players.filter(function (x) { return x.id === e.pid; })[0];
+    if (!p) continue;
+    if (e.type === "goal" && p.team === team) n++;
+    if (e.type === "ownGoal" && p.team !== team) n++;
+  }
+  return n;
+}
+
+/* ---------------------------- speech ----------------------------- */
+var voiceOn = true, voicePick = null;
+function pickVoice() {
+  if (!("speechSynthesis" in window)) return;
+  var v = window.speechSynthesis.getVoices() || [];
+  var want = ["en-IN", "en-GB", "en-US", "en"];
+  for (var i = 0; i < want.length && !voicePick; i++)
+    for (var j = 0; j < v.length; j++)
+      if ((v[j].lang || "").toLowerCase().indexOf(want[i].toLowerCase()) === 0) { voicePick = v[j]; break; }
+}
+if ("speechSynthesis" in window) {
+  pickVoice();
+  window.speechSynthesis.onvoiceschanged = function () { voicePick = null; pickVoice(); };
+}
+function say(text) {
+  if (!S.settings.voice || !voiceOn) return;
+  if (!("speechSynthesis" in window)) return;
+  try {
+    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-IN"; u.rate = 1.05; u.pitch = 0.92;
+    if (voicePick) u.voice = voicePick;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function ticker(text) {
+  var box = $("ticker");
+  var d = document.createElement("div");
+  d.className = "tk"; d.textContent = text;
+  box.appendChild(d);
+  while (box.children.length > 3) box.removeChild(box.firstChild);
+  for (var i = 0; i < box.children.length - 1; i++) box.children[i].className = "tk old";
+  setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 12000);
+}
+function announce(text) { ticker(text); say(text); }
+
+/* ---------------------------- errors ----------------------------- */
+function fail(msg) {
+  var e = $("err");
+  e.textContent = String(msg);
+  e.className = "show";
+  console.warn(msg);
+}
+function clearErr() { $("err").className = ""; }
+
+/* ---------------------------- tabs ------------------------------- */
+function showView(name) {
+  ["live", "squad", "report", "setup"].forEach(function (v) {
+    $("v-" + v).className = "view" + (v === name ? " active" : "");
+  });
+  var b = document.querySelectorAll("#tabs button");
+  for (var i = 0; i < b.length; i++) b[i].className = (b[i].dataset.v === name ? "on" : "");
+  if (name === "report") renderReport();
+  if (name === "squad") renderSquad();
+  if (name === "live") resizeOverlay();
+}
+
+/* ---------------------------- camera ----------------------------- */
+var cam = $("cam"), ov = $("ov"), ctx = ov.getContext("2d"), stream = null;
+async function startCam() {
+  clearErr();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    fail("This browser has no camera API. Open the page on Chrome (Android) or Safari (iOS) over HTTPS.");
+    return;
+  }
+  try {
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: {facingMode: {ideal: "environment"}, width: {ideal: 1280}, height: {ideal: 720}},
+      audio: false
+    });
+    cam.onloadedmetadata = function () {
+      ov.width = cam.videoWidth; ov.height = cam.videoHeight;
+      resizeOverlay();
+      setStatus("camera on", "on");
+    };
+    cam.srcObject = stream;
+    await cam.play();
+    $("btnCam").textContent = "Camera on";
+    if (cam.videoWidth) { ov.width = cam.videoWidth; ov.height = cam.videoHeight; }
+    setStatus("camera on", "on");
+  } catch (err) {
+    fail("Camera error: " + err.name + " — " + err.message +
+      ". Camera needs HTTPS and permission. On a phone, host the file on GitHub Pages or Cloudflare Pages and open that link.");
+    setStatus("camera blocked", "err");
+  }
+}
+function resizeOverlay() {
+  if (!cam.videoWidth) return;
+  if (ov.width !== cam.videoWidth) { ov.width = cam.videoWidth; ov.height = cam.videoHeight; }
+}
+
+/* -------------------------- vision model ------------------------- */
+var model = null, busy = false, frames = 0, fpsT = performance.now(), fps = 0;
+var lastOutCall = -1e9, outStreak = 0, outCalls = 0, lastBoxes = null;
+
+function loadScript(src) {
+  return new Promise(function (res, rej) {
+    var s = document.createElement("script");
+    s.src = src; s.async = true;
+    s.onload = function () { res(); };
+    s.onerror = function () { rej(new Error("Could not load " + src)); };
+    document.head.appendChild(s);
+  });
+}
+async function loadModel() {
+  if (model) return model;
+  setStatus("loading model…", "");
+  await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js");
+  await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
+  if (typeof cocoSsd === "undefined") throw new Error("coco-ssd did not load from the CDN (check the phone's internet).");
+  model = await cocoSsd.load({base: "lite_mobilenet_v2"});
+  setStatus("model ready", "on");
+  return model;
+}
+function setStatus(t, cls) {
+  var el = $("status");
+  el.textContent = t;
+  el.className = "pill" + (cls ? " " + cls : "");
+}
+
+async function visionTick() {
+  if (!S.settings.ai || !model || !cam.videoWidth) return;
+  if (busy) return;
+  busy = true;
+  try {
+    var preds = await model.detect(cam, 12, 0.35);
+    handlePreds(preds);
+    frames++;
+    var now = performance.now();
+    if (now - fpsT > 1000) { fps = Math.round(frames * 1000 / (now - fpsT)); frames = 0; fpsT = now; $("vFps").textContent = fps; }
+  } catch (err) {
+    fail("Vision error: " + err.message);
+    S.settings.ai = false; $("setAI").checked = false; $("btnAI").textContent = "AI vision: off";
+  }
+  busy = false;
+}
+setInterval(visionTick, 280);
+
+function handlePreds(preds) {
+  lastBoxes = preds;
+  drawBoxes(preds);
+  var people = 0, ball = null;
+  for (var i = 0; i < preds.length; i++) {
+    if (preds[i].class === "person") people++;
+    if (preds[i].class === "sports ball" && (!ball || preds[i].score > ball.score)) ball = preds[i];
+  }
+  $("vPeople").textContent = people;
+  $("vBall").textContent = ball ? Math.round(ball.score * 100) + "%" : "no ball";
+  if (S.settings.foulWatch) foulWatch(preds, ball);
+  if (!ball) { outStreak = 0; return; }
+  if (!S.cal || !S.cal.H) { $("vPos").textContent = "calibrate first"; return; }
+
+  var nx = (ball.bbox[0] + ball.bbox[2] / 2) / cam.videoWidth;
+  var ny = (ball.bbox[1] + ball.bbox[3]) / cam.videoHeight;   // bottom of the ball = where it touches the ground
+  var p = applyH(S.cal.H, nx, ny);
+  $("vPos").textContent = Math.round(p[0]) + " m, " + Math.round(p[1]) + " m";
+
+  var out = null;
+  if (p[1] > 70 && p[1] < 90) out = "touchline";           // near side
+  else if (p[1] < -2 && p[1] > -22) out = "touchline";      // far side
+  else if (p[0] > 107 && p[0] < 127) out = "goal line";     // right
+  else if (p[0] < -2 && p[0] > -22) out = "goal line";      // left
+
+  if (out) {
+    outStreak++;
+    if (outStreak >= 2 && performance.now() - lastOutCall > 6000) {
+      lastOutCall = performance.now();
+      outCalls++; outStreak = 0;
+      $("vOut").textContent = outCalls;
+      var line = out === "touchline" ? "Ball out over the touchline. Throw-in." : "Ball out over the goal line. Corner or goal kick.";
+      announce(line);
+      S.events.push({id: uid(), min: matchMinutes(), type: out === "touchline" ? "throwIn" : "corner", pid: null, team: null, ai: true});
+      save();
+    }
+  } else outStreak = 0;
+}
+
+/* --------------------- foul watch (alert) ------------------------ */
+/* A player on the ground has a box wider than it is tall. Put a second
+   player or the ball close by and you have a contact incident worth a
+   look. This is a nudge, not a decision: slides, dives and keepers going
+   to ground look the same from one camera. Tune the numbers here.        */
+var FW = {ratioDown: 1.15, minH: 0.07, near: 0.7, ballNear: 1.6, streak: 2, cooldown: 10000};
+var fw = {down: 0, foul: 0, lastDown: -1e9, lastFoul: -1e9, alerts: 0};
+
+function foulWatch(preds, ball) {
+  $("vFW").textContent = "watching";
+  var vh = cam.videoHeight, i, ps = [];
+  for (i = 0; i < preds.length; i++) {
+    var q = preds[i];
+    if (q.class === "person" && q.score > 0.4 && q.bbox[3] > vh * FW.minH) ps.push(q);
+  }
+  var down = null, best = FW.ratioDown;
+  for (i = 0; i < ps.length; i++) {
+    var r = ps[i].bbox[2] / Math.max(1, ps[i].bbox[3]);
+    if (r > best) { best = r; down = ps[i]; }
+  }
+  if (!down) { fw.foul = 0; fw.down = 0; return; }
+
+  var dcx = down.bbox[0] + down.bbox[2] / 2, dcy = down.bbox[1] + down.bbox[3] / 2;
+  var near = false;
+  for (i = 0; i < ps.length; i++) {
+    if (ps[i] === down) continue;
+    var ocx = ps[i].bbox[0] + ps[i].bbox[2] / 2, ocy = ps[i].bbox[1] + ps[i].bbox[3] / 2;
+    var d = Math.sqrt((ocx - dcx) * (ocx - dcx) + (ocy - dcy) * (ocy - dcy));
+    if (d < FW.near * Math.max(down.bbox[3], ps[i].bbox[3])) { near = true; break; }
+  }
+  if (!near && ball) {
+    var bcx = ball.bbox[0] + ball.bbox[2] / 2, bcy = ball.bbox[1] + ball.bbox[3] / 2;
+    var bd = Math.sqrt((bcx - dcx) * (bcx - dcx) + (bcy - dcy) * (bcy - dcy));
+    if (bd < FW.ballNear * down.bbox[3]) near = true;
+  }
+
+  var now = performance.now();
+  if (near) { fw.foul++; fw.down = 0; } else { fw.down++; fw.foul = 0; }
+  if (fw.foul >= FW.streak && now - fw.lastFoul > FW.cooldown) {
+    fw.lastFoul = now; fw.foul = 0; fireAlert("foulAlert", down);
+  } else if (fw.down >= FW.streak && now - fw.lastDown > FW.cooldown) {
+    fw.lastDown = now; fw.down = 0; fireAlert("downAlert", down);
+  }
+}
+
+function fireAlert(type, box) {
+  fw.alerts++;
+  $("vAlerts").textContent = fw.alerts;
+  var where = "";
+  if (S.cal && S.cal.H) {
+    var nx = (box.bbox[0] + box.bbox[2] / 2) / cam.videoWidth;
+    var ny = (box.bbox[1] + box.bbox[3]) / cam.videoHeight;
+    var p = applyH(S.cal.H, nx, ny);
+    where = " " + (p[0] < 35 ? "In the left third" : (p[0] > 70 ? "In the right third" : "Near the middle")) + " of the pitch.";
+  }
+  announce((type === "foulAlert" ? "Possible foul. Player down." : "Player down.") + where);
+  S.events.push({id: uid(), min: matchMinutes(), type: type, pid: null, team: null, ai: true});
+  save();
+}
+
+function drawBoxes(preds) {
+  if (!ctx || !ov.width) return;
+  ctx.clearRect(0, 0, ov.width, ov.height);
+  var sx = ov.width / cam.videoWidth, sy = ov.height / cam.videoHeight;
+  for (var i = 0; i < preds.length; i++) {
+    var p = preds[i], b = p.bbox;
+    if (p.class !== "person" && p.class !== "sports ball") continue;
+    ctx.lineWidth = Math.max(2, ov.width / 400);
+    ctx.strokeStyle = p.class === "sports ball" ? "#22d3a6" : "rgba(75,139,255,.85)";
+    ctx.strokeRect(b[0] * sx, b[1] * sy, b[2] * sx, b[3] * sy);
+  }
+  // calibration polygon
+  if (S.cal && S.cal.pts) {
+    ctx.lineWidth = 2; ctx.strokeStyle = "rgba(34,211,166,.75)";
+    ctx.beginPath();
+    for (var k = 0; k < S.cal.pts.length; k++) {
+      var x = S.cal.pts[k][0] * ov.width, y = S.cal.pts[k][1] * ov.height;
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.stroke();
+  }
+}
+
+/* ------------------------ pitch homography ----------------------- */
+/* pitch coords in metres: x 0..105 (length), y 0..68 (width).
+   tap order = near-left, near-right, far-right, far-left
+   -> maps to (0,68) (105,68) (105,0) (0,0)                        */
+var PITCH_CORNERS = [[0, 68], [105, 68], [105, 0], [0, 0]];
+
+function solve(A, b) {                      // Gaussian elimination, n x n
+  var n = b.length, i, j, k;
+  for (i = 0; i < n; i++) {
+    var piv = i;
+    for (k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[piv][i])) piv = k;
+    var t = A[i]; A[i] = A[piv]; A[piv] = t;
+    t = b[i]; b[i] = b[piv]; b[piv] = t;
+    if (Math.abs(A[i][i]) < 1e-12) return null;
+    for (k = i + 1; k < n; k++) {
+      var f = A[k][i] / A[i][i];
+      for (j = i; j < n; j++) A[k][j] -= f * A[i][j];
+      b[k] -= f * b[i];
+    }
+  }
+  var x = new Array(n);
+  for (i = n - 1; i >= 0; i--) {
+    var s = b[i];
+    for (j = i + 1; j < n; j++) s -= A[i][j] * x[j];
+    x[i] = s / A[i][i];
+  }
+  return x;
+}
+function homography(src, dst) {             // src = video-normalised, dst = pitch metres
+  var A = [], b = [], i;
+  for (i = 0; i < 4; i++) {
+    var x = src[i][0], y = src[i][1], u = dst[i][0], v = dst[i][1];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+  }
+  var h = solve(A, b);
+  if (!h) return null;
+  return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+}
+function applyH(H, x, y) {
+  var w = H[6] * x + H[7] * y + H[8];
+  if (Math.abs(w) < 1e-9) return [1e9, 1e9];
+  return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w];
+}
+
+var calTaps = [];
+function startCalibrate() {
+  if (!cam.videoWidth) { fail("Start the camera first."); return; }
+  calTaps = [];
+  $("stage").className = "cal";
+  $("calpts").innerHTML = "";
+  showHint("Tap the 4 pitch corners: near-left, near-right, far-right, far-left.");
+}
+function showHint(t) { var h = $("hint"); h.textContent = t; h.className = "show"; }
+function hideHint() { $("hint").className = ""; }
+
+$("ov").addEventListener("click", function (ev) {
+  if (!$("stage").className) return;
+  var r = ov.getBoundingClientRect();
+  var nx = (ev.clientX - r.left) / r.width, ny = (ev.clientY - r.top) / r.height;
+  calTaps.push([nx, ny]);
+  var dot = document.createElement("div");
+  dot.className = "pt";
+  dot.style.left = (nx * 100) + "%"; dot.style.top = (ny * 100) + "%";
+  $("calpts").appendChild(dot);
+  showHint("Corner " + calTaps.length + " of 4 tapped.");
+  if (calTaps.length === 4) {
+    var H = homography(calTaps, PITCH_CORNERS);
+    if (!H) { fail("Calibration failed: the four points are almost in a straight line. Tap them again."); calTaps = []; $("calpts").innerHTML = ""; return; }
+    S.cal = {pts: calTaps.slice(), H: H};
+    save();
+    $("stage").className = "";
+    hideHint();
+    announce("Pitch calibrated. Ball tracking active.");
+  }
+});
+
+/* --------------------------- the clock --------------------------- */
+var clockTimer = null;
+function fmt(s) {
+  var m = Math.floor(s / 60), ss = Math.floor(s % 60);
+  return (m < 10 ? "0" : "") + m + ":" + (ss < 10 ? "0" : "") + ss;
+}
+function renderClock() {
+  $("clk").textContent = fmt(S.clock.sec);
+  $("half").textContent = S.clock.finished ? "full time" : (S.clock.half === 1 ? "1st half" : "2nd half");
+  $("btnClock").textContent = S.clock.running ? "Pause clock" : (S.clock.finished ? "Full time" : "Start clock");
+  $("sA").textContent = goalsFor(0);
+  $("sB").textContent = goalsFor(1);
+}
+function tickClock() { S.clock.sec += 1; if (S.clock.sec >= 5400) { S.clock.sec = 5400; stopClock(); } renderClock(); save(); }
+function startClock() {
+  if (S.clock.finished) return;
+  S.clock.running = true;
+  if (!clockTimer) clockTimer = setInterval(tickClock, 1000);
+  renderClock(); save();
+}
+function stopClock() { S.clock.running = false; renderClock(); save(); }
+function nextHalf() {
+  if (S.clock.finished) return;
+  stopClock();
+  if (S.clock.half === 1) {
+    S.clock.half = 2; S.clock.sec = Math.max(S.clock.sec, 2700);
+    announce("Half time. Second half.");
+  } else {
+    S.clock.finished = true;
+    announce("Full time.");
+    renderReport();
+  }
+  renderClock(); save();
+}
+
+/* ------------------------- event logging ------------------------- */
+var uid = (function () { var n = 0; return function () { return Date.now().toString(36) + (n++).toString(36); }; })();
+var pendingType = null;
+
+function logEvent(type, pid) {
+  var def = evDef(type);
+  if (!def) return;
+  var p = pid ? S.players.filter(function (x) { return x.id === pid; })[0] : null;
+  S.events.push({id: uid(), min: matchMinutes(), type: type, pid: pid || null, team: p ? p.team : null});
+  var text;
+  if (def.team) text = def.label + ", " + S.teams[0].name + " or " + S.teams[1].name + ".";
+  else if (p) text = (def.say ? def.say(p) : def.label + ", " + p.name + ".") + " " + matchMinutes() + "'";
+  else text = def.label + ".";
+  if (def.type === "goal" && p) text = "Goal! " + p.name + ", " + S.teams[p.team].name + ". " + matchMinutes() + " minutes.";
+  announce(text);
+  if (S.settings.llm && S.settings.key) llmLine(type, p, text);
+  save(); renderClock();
+}
+
+/* ------------------------- the player sheet ---------------------- */
+var sheetKind = "event";
+function openSheet(title, html) {
+  $("sheetTitle").textContent = title;
+  $("sheetBody").innerHTML = html;
+  $("sheet").className = "sheet show";
+}
+function closeSheet() { $("sheet").className = "sheet"; pendingType = null; }
+
+function pickPlayer(type) {
+  pendingType = type;
+  var def = evDef(type);
+  if (def && def.team) {
+    openSheet(def.label + " — which team?",
+      S.teams.map(function (t, i) {
+        return '<button class="pbtn" data-team="' + i + '"><span>' + esc(t.name) + '</span><span class="pos">team</span></button>';
+      }).join(""));
+    return;
+  }
+  if (!S.players.length) { openSheet("No players yet", '<div class="muted">Add your squad in the Squad tab first.</div>'); return; }
+  var html = "";
+  [0, 1].forEach(function (t) {
+    var ps = S.players.filter(function (p) { return p.team === t; });
+    if (!ps.length) return;
+    html += '<div class="muted" style="margin:8px 0 4px">' + esc(S.teams[t].name) + "</div>";
+    ps.forEach(function (p) {
+      html += '<button class="pbtn" data-pid="' + p.id + '"><span><span class="dot" style="background:' +
+        (t === 0 ? "#4b8bff" : "#f5b942") + '"></span>' + esc(p.num ? p.num + " " : "") + esc(p.name) +
+        '</span><span class="pos">' + esc(p.pos) + "</span></button>";
+    });
+  });
+  openSheet(def.label + " — who?", html);
+}
+
+$("sheetBody").addEventListener("click", function (ev) {
+  var b = ev.target.closest ? ev.target.closest("button") : null;
+  if (!b) return;
+  if (b.dataset.pid) {
+    var type = pendingType;
+    closeSheet();
+    logEvent(type, b.dataset.pid);
+  } else if (b.dataset.team !== undefined && pendingType) {
+    var t = parseInt(b.dataset.team, 10), ty = pendingType;
+    closeSheet();
+    S.events.push({id: uid(), min: matchMinutes(), type: ty, pid: null, team: t});
+    announce((evDef(ty).label) + ", " + S.teams[t].name + ".");
+    save();
+  }
+});
+$("sheetClose").onclick = closeSheet;
+
+/* --------------------------- rendering --------------------------- */
+function renderEventButtons() {
+  var row = $("evrow");
+  row.innerHTML = "";
+  EVENTS.forEach(function (e) {
+    if (e.hidden) return;
+    var b = document.createElement("button");
+    b.className = "ev " + (e.cls || "");
+    b.textContent = e.label;
+    b.onclick = function () { pickPlayer(e.type); };
+    row.appendChild(b);
+  });
+}
+
+function renderSquad() {
+  $("tA").value = S.teams[0].name;
+  $("tB").value = S.teams[1].name;
+  var html = "";
+  [0, 1].forEach(function (t) {
+    html += '<div class="card"><b>' + esc(S.teams[t].name) + "</b>";
+    var ps = S.players.filter(function (p) { return p.team === t; });
+    if (!ps.length) html += '<div class="muted" style="margin-top:6px">No players yet.</div>';
+    ps.forEach(function (p) {
+      html += '<div class="rg"><span>' + esc(p.num ? p.num + " · " : "") + esc(p.name) +
+        '</span><span class="pos">' + esc(p.pos) + ' <button class="sm ghost" data-del="' + p.id + '" style="margin-left:6px;padding:2px 7px;min-height:26px">✕</button></span></div>';
+    });
+    html += "</div>";
+  });
+  $("squadList").innerHTML = html;
+}
+$("squadList").addEventListener("click", function (ev) {
+  var b = ev.target.closest ? ev.target.closest("[data-del]") : null;
+  if (!b) return;
+  S.players = S.players.filter(function (p) { return p.id !== b.dataset.del; });
+  S.events = S.events.filter(function (e) { return e.pid !== b.dataset.del; });
+  save(); renderSquad();
+});
+
+function renderReport() {
+  var all = sortedPlayers();
+  var motm = all[0] || null;
+  var gk = bestWhere(function (p) { return p.pos === "GK"; });
+  var cb = bestWhere(function (p) { return p.pos === "CB"; });
+  var df = bestWhere(function (p) { return POS_GROUP[p.pos] === "DF"; });
+  var mf = bestWhere(function (p) { return POS_GROUP[p.pos] === "MF"; });
+  var fw = bestWhere(function (p) { return POS_GROUP[p.pos] === "FW"; });
+
+  function row(label, p) {
+    if (!p) return '<div class="award"><span class="tag">' + label + '</span><span class="tag">—</span></div>';
+    return '<div class="award"><span><span class="tag">' + label + '</span><b>' + esc(p.name) + '</b><span class="tag">' +
+      esc(S.teams[p.team].name) + " · " + esc(p.pos) + "</span></span>" +
+      '<span class="rate">' + playerRating(p).toFixed(1) + "</span></div>";
+  }
+  $("awards").innerHTML = row("Player of the match", motm) +
+    row("Best goalkeeper", gk) + row("Best centre-back", cb) +
+    row("Best defender", df) + row("Best midfielder", mf) + row("Best forward", fw);
+
+  if (!all.length) {
+    $("ratings").innerHTML = '<div class="muted">No players yet. Add the squad in the Squad tab, then log events in the Live tab.</div>';
+  } else {
+    $("ratings").innerHTML = all.map(function (p) {
+      return '<div class="rg"><span>' + esc(p.num ? p.num + " " : "") + esc(p.name) +
+        ' <span class="pos">' + esc(p.pos) + '</span></span><span class="rate">' + playerRating(p).toFixed(1) + "</span></div>";
+    }).join("") + '<div class="muted" style="margin-top:8px">Rating = 6.0 + the points from the events you logged, clamped to 3–10. Points: goal +1.0–1.5 (by position), assist +0.8, save +0.25, shot on +0.2, shot off −0.05, tackle +0.12, interception +0.1, key pass +0.2, foul won +0.1, foul −0.25, yellow −0.3, red −1.0, error −0.8, own goal −1.5, goal conceded −0.2.</div>';
+  }
+
+  var log = S.events.slice().reverse();
+  $("logList").innerHTML = log.length ? log.map(function (e) {
+    var p = e.pid ? S.players.filter(function (x) { return x.id === e.pid; })[0] : null;
+    var d = evDef(e.type);
+    return '<div class="rg"><span>' + (e.min || 0) + "' " + esc(d ? d.label : e.type) +
+      (p ? " — " + esc(p.name) : "") + (e.ai ? " <span class='tag'>AI</span>" : "") + "</span></div>";
+  }).join("") : '<div class="muted">No events logged yet.</div>';
+}
+
+function reportText() {
+  var all = sortedPlayers();
+  var out = ["AI REFEREE — MATCH REPORT",
+    S.teams[0].name + " " + goalsFor(0) + " - " + goalsFor(1) + " " + S.teams[1].name,
+    "Minutes: " + matchMinutes() + "'", ""];
+  var motm = all[0], gk = bestWhere(function (p) { return p.pos === "GK"; });
+  var cb = bestWhere(function (p) { return p.pos === "CB"; });
+  if (motm) out.push("Player of the match: " + motm.name + " (" + playerRating(motm).toFixed(1) + ")");
+  if (gk) out.push("Best goalkeeper: " + gk.name + " (" + playerRating(gk).toFixed(1) + ")");
+  if (cb) out.push("Best centre-back: " + cb.name + " (" + playerRating(cb).toFixed(1) + ")");
+  out.push("", "RATINGS");
+  all.forEach(function (p) {
+    out.push(playerRating(p).toFixed(1) + "  " + (p.num ? p.num + " " : "") + p.name + " (" + p.pos + ", " + S.teams[p.team].name + ")");
+  });
+  out.push("", "EVENTS");
+  S.events.forEach(function (e) {
+    var p = e.pid ? S.players.filter(function (x) { return x.id === e.pid; })[0] : null;
+    var d = evDef(e.type);
+    out.push((e.min || 0) + "' " + (d ? d.label : e.type) + (p ? " — " + p.name : ""));
+  });
+  return out.join("\n");
+}
+
+/* --------------------------- optional LLM ------------------------ */
+async function llmCall(prompt) {
+  if (!S.settings.key) throw new Error("No Gemini API key set (Setup tab).");
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(S.settings.model || "gemini-3.8-flash") +
+    ":generateContent?key=" + encodeURIComponent(S.settings.key);
+  var res = await fetch(url, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({contents: [{parts: [{text: prompt}]}]})
+  });
+  var data = await res.json();
+  if (!res.ok) {
+    throw new Error("Gemini " + res.status + ": " + ((data && data.error && data.error.message) || res.statusText));
+  }
+  var c = data.candidates && data.candidates[0];
+  var parts = c && c.content && c.content.parts;
+  if (!parts || !parts.length) throw new Error("Gemini returned no text.");
+  return parts.map(function (p) { return p.text || ""; }).join("").trim();
+}
+async function llmLine(type, player, fallback) {
+  try {
+    var text = await llmCall(
+      "You are a football referee assistant. In one short spoken line (max 18 words), call this incident: " +
+      type + (player ? " by " + player.name + " (" + player.pos + ", " + S.teams[player.team].name + ")" : "") +
+      " at minute " + matchMinutes() + ". Reply with the line only."
+    );
+    if (text) { ticker(text); say(text); }
+  } catch (err) {
+    fail(err.message);
+  }
+}
+async function llmReport() {
+  try {
+    var txt = await llmCall(
+      "You are a football referee analyst. Using only the data below, write a 120-word match report and name the player of the match, best goalkeeper and best centre-back. Do not invent events.\n\n" +
+      reportText()
+    );
+    $("awards").insertAdjacentHTML("beforeend",
+      '<div style="margin-top:10px;border-top:1px solid #22304a;padding-top:10px;font-size:13px;white-space:pre-wrap">' + esc(txt) + "</div>");
+  } catch (err) { fail(err.message); }
+}
+
+/* --------------------------- voice commands ---------------------- */
+var rec = null, listening = false;
+var VOICE_MAP = [
+  [/yellow/i, "yellow"], [/red card|sent off/i, "red"], [/goal/i, "goal"],
+  [/own goal/i, "ownGoal"], [/assist/i, "assist"], [/save/i, "save"],
+  [/shot on/i, "shotOn"], [/shot off/i, "shotOff"], [/foul won/i, "foulWon"],
+  [/foul/i, "foul"], [/corner/i, "corner"], [/throw/i, "throwIn"], [/offside/i, "offside"]
+];
+function startListen() {
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { fail("This browser has no speech recognition. Chrome on Android has it; iOS Safari does not."); $("setListen").checked = false; return; }
+  rec = new SR();
+  rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = false;
+  rec.onresult = function (ev) {
+    for (var i = ev.resultIndex; i < ev.results.length; i++) {
+      handleCommand(ev.results[i][0].transcript.trim());
+    }
+  };
+  rec.onerror = function (ev) { if (ev.error !== "no-speech") fail("Mic error: " + ev.error); };
+  rec.onend = function () { if (listening) { try { rec.start(); } catch (e) {} } };
+  listening = true;
+  try { rec.start(); } catch (e) {}
+}
+function stopListen() { listening = false; if (rec) { try { rec.stop(); } catch (e) {} } }
+function handleCommand(txt) {
+  if (!txt) return;
+  if (/start|kick off|kick-off/i.test(txt)) { startClock(); announce("Clock running."); return; }
+  if (/pause|stop clock|half time/i.test(txt)) { stopClock(); announce("Clock stopped."); return; }
+  var num = (txt.match(/\b(\d{1,2})\b/) || [])[1];
+  for (var i = 0; i < VOICE_MAP.length; i++) {
+    if (VOICE_MAP[i][0].test(txt)) {
+      var type = VOICE_MAP[i][1];
+      if (num) {
+        var p = S.players.filter(function (x) { return String(x.num) === num; })[0];
+        if (p) { logEvent(type, p.id); return; }
+      }
+      pickPlayer(type);
+      return;
+    }
+  }
+}
+
+/* ---------------------------- wiring ----------------------------- */
+$("btnCam").onclick = startCam;
+$("btnClock").onclick = function () { if (S.clock.running) stopClock(); else startClock(); };
+$("btnHalf").onclick = nextHalf;
+$("btnCal").onclick = startCalibrate;
+$("btnVoice").onclick = function () {
+  voiceOn = !voiceOn;
+  $("btnVoice").textContent = "Voice: " + (voiceOn ? "on" : "off");
+  if (!voiceOn && window.speechSynthesis) window.speechSynthesis.cancel();
+};
+$("btnFW").onclick = function () {
+  S.settings.foulWatch = !S.settings.foulWatch;
+  $("setFW").checked = S.settings.foulWatch;
+  $("btnFW").textContent = "Foul watch: " + (S.settings.foulWatch ? "on" : "off");
+  if (!S.settings.foulWatch) { fw.foul = 0; fw.down = 0; $("vFW").textContent = "off"; }
+  save();
+};
+$("btnAI").onclick = async function () {
+  clearErr();
+  if (S.settings.ai) {
+    S.settings.ai = false; $("setAI").checked = false; $("btnAI").textContent = "AI vision: off";
+    setStatus("camera on", "on"); return;
+  }
+  if (!cam.videoWidth) { fail("Start the camera first, then turn on AI vision."); return; }
+  try {
+    await loadModel();
+    S.settings.ai = true; $("setAI").checked = true; $("btnAI").textContent = "AI vision: on";
+  } catch (err) { fail(err.message); }
+};
+
+document.querySelectorAll("#tabs button").forEach(function (b) {
+  b.onclick = function () { showView(b.dataset.v); };
+});
+
+$("tA").oninput = function () { S.teams[0].name = this.value || "Team A"; save(); };
+$("tB").oninput = function () { S.teams[1].name = this.value || "Team B"; save(); };
+
+$("btnAddP").onclick = function () {
+  var name = $("pName").value.trim();
+  if (!name) { fail("Give the player a name."); return; }
+  S.players.push({
+    id: uid(), name: name, num: $("pNum").value.trim(),
+    team: parseInt($("pTeam").value, 10), pos: $("pPos").value
+  });
+  $("pName").value = ""; $("pNum").value = "";
+  clearErr(); save(); renderSquad();
+};
+$("btnDemo").onclick = function () {
+  if (S.players.length && !confirm("Add 22 demo players on top of the current squad?")) return;
+  var pos11 = ["GK", "LB", "CB", "CB", "RB", "DM", "CM", "CM", "LW", "ST", "RW"];
+  [0, 1].forEach(function (t) {
+    pos11.forEach(function (pos, i) {
+      S.players.push({id: uid(), name: (t === 0 ? "A" : "B") + (i + 1), num: String(i + 1), team: t, pos: pos});
+    });
+  });
+  save(); renderSquad();
+};
+
+$("btnCopy").onclick = async function () {
+  var t = reportText();
+  try { await navigator.clipboard.writeText(t); announce("Report copied."); }
+  catch (e) { fail("Clipboard blocked. Use Download JSON instead."); }
+};
+$("btnJson").onclick = function () {
+  var blob = new Blob([JSON.stringify({match: S, report: reportText()}, null, 2)], {type: "application/json"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ai-referee-match.json";
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+};
+$("btnReset").onclick = function () {
+  if (!confirm("Reset the match? Clock, events and ratings are cleared. Squads stay.")) return;
+  S.events = []; S.clock = {sec: 0, running: false, half: 1, finished: false};
+  stopClock(); save(); renderClock(); renderReport();
+};
+
+function bindSetting(id, key, isCheck) {
+  var el = $(id);
+  el.checked = !!S.settings[key];
+  el.onchange = function () {
+    S.settings[key] = isCheck ? el.checked : el.value;
+    save();
+    if (key === "listen") { if (el.checked) startListen(); else stopListen(); }
+  };
+}
+bindSetting("setVoice", "voice", true);
+bindSetting("setListen", "listen", true);
+bindSetting("setAI", "ai", true);
+bindSetting("setLLM", "llm", true);
+bindSetting("setFW", "foulWatch", true);
+$("setKey").value = S.settings.key || "";
+$("setKey").oninput = function () { S.settings.key = this.value.trim(); save(); };
+$("setModel").value = S.settings.model || "gemini-3.8-flash";
+$("setModel").oninput = function () { S.settings.model = this.value.trim(); save(); };
+
+$("btnTestLLM").onclick = async function () {
+  clearErr();
+  try {
+    var r = await llmCall("Reply with the single word: ready");
+    alert("Connection OK. Model replied: " + r);
+  } catch (err) { fail(err.message); }
+};
+
+/* ----------------------------- boot ------------------------------ */
+function boot() {
+  load();
+  $("ver").textContent = VER;
+  renderEventButtons();
+  renderClock();
+  renderSquad();
+  $("btnAI").textContent = "AI vision: " + (S.settings.ai ? "on" : "off");
+  $("btnVoice").textContent = "Voice: " + (S.settings.voice ? "on" : "off");
+  $("btnFW").textContent = "Foul watch: " + (S.settings.foulWatch ? "on" : "off");
+  $("vFW").textContent = S.settings.foulWatch ? "waiting for vision" : "off";
+  if (S.clock.running) { S.clock.running = false; }
+  window.addEventListener("resize", resizeOverlay);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && window.speechSynthesis) window.speechSynthesis.cancel();
+  });
+  if (S.settings.listen) startListen();
+  if (S.settings.ai && cam.videoWidth) { loadModel().then(function () { S.settings.ai = true; }).catch(fail); }
+  setInterval(function () { if (S.clock.running) save(); }, 15000);
+}
+boot();
+</script>
+</body>
+</html>
